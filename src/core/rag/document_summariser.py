@@ -1,6 +1,6 @@
 import pymysql
 from langchain_chroma import Chroma
-from config import (
+from src.core.config.config import (
     GEMINI_API_KEY , GEMINI_MODEL , GOOGLE_AI_EMBEDDINGS_MODEL , PASSWORD , PORT , USER , DATABASE , HOST
 )
 from langchain_google_genai import ChatGoogleGenerativeAI , GoogleGenerativeAIEmbeddings

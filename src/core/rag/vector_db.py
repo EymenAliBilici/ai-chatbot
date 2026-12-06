@@ -1,6 +1,6 @@
 from langchain_chroma import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from config import GOOGLE_AI_EMBEDDINGS_MODEL , FILE_PATH
+from src.core.config.config import GOOGLE_AI_EMBEDDINGS_MODEL , FILE_PATH
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import PyPDFLoader
 

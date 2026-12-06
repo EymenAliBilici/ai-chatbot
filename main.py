@@ -1,5 +1,5 @@
 import time
-from api_client import APIclient
+from src.core.api.api_client import APIclient
 
 class Main:
     def __init__(self) -> None:

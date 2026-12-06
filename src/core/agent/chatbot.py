@@ -1,6 +1,6 @@
 import pymysql
 from uuid import uuid4
-from config import USER , GEMINI_API_KEY , GOOGLE_AI_EMBEDDINGS_MODEL , GEMINI_MODEL , PASSWORD , PORT , DATABASE , HOST , FILE_PATH
+from src.core.config.config import USER , GEMINI_API_KEY , GOOGLE_AI_EMBEDDINGS_MODEL , GEMINI_MODEL , PASSWORD , PORT , DATABASE , HOST , FILE_PATH
 from langchain_google_genai import ChatGoogleGenerativeAI , GoogleGenerativeAIEmbeddings
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnableConfig , RunnablePassthrough , RunnableBranch

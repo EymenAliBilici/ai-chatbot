@@ -1,6 +1,6 @@
 from fastapi import FastAPI , HTTPException
 from pydantic import BaseModel
-from chatbot import Structure
+from src.core.agent.chatbot import Structure
 from fastapi.middleware.cors import CORSMiddleware
 
 

@@ -1,6 +1,6 @@
 from langchain_chroma import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from config import FILE_PATH , GOOGLE_AI_EMBEDDINGS_MODEL
+from src.core.config.config import FILE_PATH , GOOGLE_AI_EMBEDDINGS_MODEL
 
 class TestVectorDB:
 

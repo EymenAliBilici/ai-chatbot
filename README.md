@@ -116,28 +116,39 @@ you can run the code on main.py file (terminal)
 
 ## 📁 Project Structure
 
+```text
+ai-chatbot/
+├── chroma/                             # Auto-generated local vector store (gitignored)
+├── data/
+│   └── raw/
+│       └── your_pdf.pdf                # Source PDF documents for the RAG pipeline
+├── src/
+│   ├── core/
+│   │   ├── agent/
+│   │   │   └── chatbot.py              # Main conversational agent and orchestration logic
+│   │   ├── api/
+│   │   │   ├── api.py                  # FastAPI service and endpoints
+│   │   │   └── api_client.py           # HTTP client for interacting with the API
+│   │   ├── config/
+│   │   │   └── config.py               # Environment variables and application settings
+│   │   ├── rag/
+│   │   │   ├── document_summariser.py  # Document summarization chain for routing
+│   │   │   └── vector_db.py            # ChromaDB ingestion, indexing, and retrieval
+│   │   ├── tests/
+│   │   │   ├── test_ai.py              # Integration tests for GenAI models
+│   │   │   └── test_vector_db.py       # Unit tests for vector database operations
+│   └── docs/
+│       └── rag.md                      # RAG architecture notes and documentation
+│       └── agents.md                   # Agents architecture notes and documentation
+├── .env                                # Local environment secrets (gitignored)
+├── .env.example                        # Template for required environment variables
+├── .gitignore                          # Git ignore rules
+├── LICENSE                             # Project license
+├── main.py                             # CLI entrypoint to run the application
+├── README.md                           # Project overview and setup guide
+└── requirements.txt                    # Python dependencies
 ```
-project/
-├── main.py                 # for run the app on terminal
-├── api.py                  # FastAPI service
-├── config.py               # It's doing return .env datas to python datas (with load=dotenv) 
-├── test_ai.py              # For test Genai models , you can run this file before run the main file
-├── api_client.py           # It's taking the responses from API
-├── chatbot.py              # the main file , It have the chatbot structure
-├── test_vector_db.py       # It's for test the vector DB
-├── vector_db.py            # It's for create a vector DB and add document into the vector DB
-├── document_summariser.py  # It's for Summarise the uploaded document for router chain
-├── your_pdf.pdf            # This is your pdf for RAG system
-├── requirements.txt
-├── .env.example
-├── .env
-├── .gitignore
-├── README.md
-├── rag.md
-├── LICENSE
-└── chroma/                 # Auto-generated after RAG upload
-    └── db/
-```
+
 
 
 ## 📄 How Does RAG work ? 

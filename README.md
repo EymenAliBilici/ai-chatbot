@@ -118,40 +118,46 @@ you can run the code on main.py file (terminal)
 
 ```text
 ai-chatbot/
-├── chroma/                             # Auto-generated local vector store (gitignored)
+├── chroma/
+│   └── db/                             # Auto-generated local ChromaDB vector store (gitignored)
 ├── data/
 │   └── raw/
-│       └── your_pdf.pdf                # Source PDF documents for the RAG pipeline
+│       └── your_pdf.pdf                # Source PDF document for the RAG pipeline
 ├── src/
 │   ├── core/
 │   │   ├── agent/
-│   │   │   └── chatbot.py              # Main conversational agent and orchestration logic
+│   │   │   ├── tools/
+│   │   │   │   ├── rag_tool.py         # ChromaDB MMR retriever tool setup
+│   │   │   │   └── search_tool.py      # Tavily live web search tool wrapper
+│   │   │   ├── agent.py                # Async LangGraph agent & tool orchestration
+│   │   │   ├── chatbot.py              # Legacy conversational wrapper (WIP migration)
+│   │   │   └── prompts.py              # System prompt templates & routing rules
 │   │   ├── api/
-│   │   │   ├── api.py                  # FastAPI service and endpoints
-│   │   │   └── api_client.py           # HTTP client for interacting with the API
+│   │   │   ├── api.py                  # FastAPI server & route handlers
+│   │   │   └── api_client.py           # HTTP API client wrapper
 │   │   ├── config/
-│   │   │   └── config.py               # Environment variables and application settings
+│   │   │   ├── config.py               # Environment variable loader & settings
+│   │   │   └── models.py               # Gemini LLM & embedding model factories
+│   │   ├── db/                         # Database persistence layer (WIP)
 │   │   ├── rag/
 │   │   │   ├── document_summariser.py  # Document summarization chain for routing
-│   │   │   └── vector_db.py            # ChromaDB ingestion, indexing, and retrieval
-│   │   ├── tests/
-│   │   │   ├── test_ai.py              # Integration tests for GenAI models
-│   │   │   └── test_vector_db.py       # Unit tests for vector database operations
+│   │   │   └── vector_db.py            # PDF ingestion & ChromaDB chunk indexing
+│   │   └── tests/
+│   │       ├── test_ai.py              # Integration tests for GenAI models
+│   │       └── test_vector_db.py       # Inspection & verification script for vector store
 │   └── docs/
-│       └── rag.md                      # RAG architecture notes and documentation
-│       └── agents.md                   # Agents architecture notes and documentation
+│       ├── agents.md                   # Architecture notes for LangGraph agent
+│       └── rag.md                      # RAG pipeline implementation guide
 ├── .env                                # Local environment secrets (gitignored)
 ├── .env.example                        # Template for required environment variables
 ├── .gitignore                          # Git ignore rules
 ├── LICENSE                             # Project license
-├── main.py                             # CLI entrypoint to run the application
-├── README.md                           # Project overview and setup guide
+├── main.py                             # Terminal CLI user interface
+├── README.md                           # Project documentation
 └── requirements.txt                    # Python dependencies
 ```
 
-
-
-## 📄 How Does RAG work ? 
+## 📄 How Does RAG works ? 
 
 Look at -> [rag.md](rag.md)
 

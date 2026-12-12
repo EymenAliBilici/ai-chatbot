@@ -39,6 +39,7 @@ dist/
 .vscode/
 *.swp
 *.swo
+data/raw/
 *~
 .streamlit/secrets.toml
 .ipynb_checkpoints

@@ -120,9 +120,6 @@ you can run the code on main.py file (terminal)
 ai-chatbot/
 ├── chroma/
 │   └── db/                             # Auto-generated local ChromaDB vector store (gitignored)
-├── data/
-│   └── raw/
-│       └── your_pdf.pdf                # Source PDF document for the RAG pipeline
 ├── src/
 │   ├── core/
 │   │   ├── agent/
@@ -155,9 +152,10 @@ ai-chatbot/
 ├── main.py                             # Terminal CLI user interface
 ├── README.md                           # Project documentation
 └── requirements.txt                    # Python dependencies
+└── your_pdf.pdf                        # Source PDF document for the RAG pipeline
 ```
 
-## 📄 How Does RAG works ? 
+## 📄 How Does RAG work ? 
 
 Look at -> [rag.md](rag.md)
 

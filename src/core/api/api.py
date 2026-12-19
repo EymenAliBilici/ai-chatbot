@@ -1,7 +1,17 @@
-from fastapi import FastAPI , HTTPException
-from pydantic import BaseModel
-from src.core.agent.chatbot import Structure
+import asyncio
+import sys
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
+from pydantic import BaseModel
+
+from src.core.agent.agent import Agent
+from src.core.config.models import Models
+from src.core.db.session_db import SessionDB
 
 
 class CreateSessionRequest(BaseModel):
@@ -10,87 +20,155 @@ class CreateSessionRequest(BaseModel):
 
 class UpdateChatTitleRequest(BaseModel):
     session_id : str
+    user_id : str
     new_chat_title : str
+
+class DeleteChatRequest(BaseModel):
+    session_id : str
+    user_id : str
 
 class ChatRequest(BaseModel):
     session_id : str
-    query : str
+    context : str
 
 
-chatbot = Structure()
-app = FastAPI(title="ChatBot API")
+@asynccontextmanager
+async def lifespan(app : FastAPI):
+    pool = AsyncConnectionPool(
+        conninfo=Models.get_postgres_connection_url(),
+        min_size=2,
+        max_size=12,
+        open=False,
+        kwargs={"autocommit" : True , "row_factory" : dict_row},
+    )
+    await pool.open()
+
+    checkpointer = AsyncPostgresSaver(pool)
+    await checkpointer.setup()
+
+    session_db = SessionDB()
+    await session_db._init_session_db()
+
+    agent = Agent(checkpointer=checkpointer)
+    summary = await agent.summaryclass.get_summary()
+    agent.prompt = agent.prompt_template.format(context=summary)
+
+    app.state.pool = pool
+    app.state.checkpointer = checkpointer
+    app.state.session_db = session_db
+    app.state.agent = agent
+
+    yield 
+
+    await pool.close()
+
+
+app = FastAPI(title="ChatBot API" , lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:8501", "http://127.0.0.1:8501"],
     allow_headers=["*"],
     allow_methods=["*"],
-    allow_credentials=True
+    allow_credentials=True,
 )
 
-
 @app.post("/create/session")
-def create_session(request : CreateSessionRequest):
+async def create_session(request : CreateSessionRequest , req : Request):
     try:
-        session_id = chatbot.create_session(user_id=request.user_id , chat_title=request.chat_title)
-        return session_id
-
+        session_id = await req.app.state.session_db.create_session(
+            user_id = request.user_id,
+            chat_title = request.chat_title,
+        )
+        if session_id.startswith("PostgreSQL Database Error"):
+            raise HTTPException(status_code=500, detail=session_id)
+        return {"session_id" : session_id}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500 , detail=str(e))
 
 
 @app.get("/list/sessions")
-def list_sessions(user_id : str):
+async def list_sessions(user_id : str , req : Request):
     try:
-        sessions = chatbot.list_sessions(user_id=user_id)
+        sessions =  await req.app.state.session_db.list_sessions(
+            user_id = user_id
+        )
+        if sessions and "error" in sessions[0]:
+            raise HTTPException(status_code=500, detail=sessions[0]["error"])
         return sessions
-
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500 , detail=str(e))
 
 
 @app.patch("/update/chat_title")
-def update_chat_title(request : UpdateChatTitleRequest):
+async def update_chat_title(request : UpdateChatTitleRequest , req : Request):
     try:
-        update = chatbot.update_chat_title(session_id=request.session_id , new_chat_title=request.new_chat_title)
-        return update
-
+        message = await req.app.state.session_db.update_chat_title(
+            session_id = request.session_id,
+            user_id = request.user_id,
+            new_chat_title = request.new_chat_title,
+        )
+        if message == "Invalid session ID":
+            raise HTTPException(status_code=400, detail=message)
+        if message == "Session couldn't be found":
+            raise HTTPException(status_code=404, detail=message)
+        return {"message" : message}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500 , detail=str(e))
 
 
 @app.delete("/delete/chat")
-def delete_chat(session_id : str):
+async def delete_chat(request : DeleteChatRequest , req : Request):
     try:
-        delete = chatbot.delete_chat(session_id=session_id)
-        return delete
-
+        message = await req.app.state.session_db.delete_chat(
+            session_id = request.session_id,
+            user_id = request.user_id,
+            checkpointer = req.app.state.checkpointer,
+        )
+        if message == "Invalid session ID":
+            raise HTTPException(status_code=400, detail=message)
+        if message == "Session couldn't be found":
+            raise HTTPException(status_code=404, detail=message)
+        return {"message" : message}
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500 , detail=str(e))
+        raise HTTPException(status_code=500 , detail=str(e))    
 
 
 @app.get("/messages")
-def get_messages(session_id : str):
+async def messages(session_id : str , req : Request):
     try:
-        history = []
-        messages = chatbot.get_messages(session_id=session_id)
-        for msg in messages:
-            history.append({"type" : msg.type , "content" : msg.content})
-        return history
-
+        return await req.app.state.agent.get_session_history(
+            session_id = session_id
+        )
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500 , detail=str(e))
+        raise HTTPException(status_code=500 , detail=str(e))     
 
 
-@app.post("/chat")
-def chat(request : ChatRequest):
+@app.post("/chat")   
+async def chat(request : ChatRequest , req : Request):
     try:
-        response = chatbot.chat(session_id=request.session_id , query=request.query)
-        return response
-
+        response = await req.app.state.agent.ainvoke_query(
+            session_id = request.session_id,
+            context = request.context,
+        )
+        return {"response" : response}
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500 , detail=str(e))
+        raise HTTPException(status_code=500 , detail=str(e))     
 
 
 if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app=app , host="localhost" , port=8000)
+    import uvicorn 
+    config = uvicorn.Config("src.core.api.api:app" , host="127.0.0.1" , port=8000)
+    server = uvicorn.Server(config)
+    asyncio.run(server.serve() , loop_factory=asyncio.SelectorEventLoop)

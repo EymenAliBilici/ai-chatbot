@@ -2,14 +2,16 @@ import asyncio
 import operator
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage , AIMessage
 from langgraph.graph import END, StateGraph 
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from src.core.agent.tools.rag_tool import RagTool
 from src.core.agent.tools.search_tool import SearchTool
 from src.core.agent.prompts import Prompts
 from src.core.config.models import Models
 from src.core.rag.document_summariser import Summariser
+from src.core.db.session_db import SessionDB
 
 
 class AgentState(TypedDict):
@@ -18,13 +20,11 @@ class AgentState(TypedDict):
 
 class Agent:
 
-    def __init__(self):
-        promptclass = Prompts()
-        summaryclass = Summariser()
-
-        self.summary = summaryclass.get_summary()
-        self.prompt = promptclass.SYSTEM_PROMPT.format(context=self.summary)
-
+    def __init__(self , checkpointer):
+        self.prompt_template = Prompts().SYSTEM_PROMPT
+        self.summaryclass = Summariser()
+        self.session_db = SessionDB()
+        self.prompt = None
 
         model = Models.LLM()
         self.search_tool = SearchTool.tavily_search_tool()
@@ -44,7 +44,7 @@ class Agent:
         )
         graph.add_edge("action" , "llm")
         graph.set_entry_point("llm")
-        self.graph = graph.compile()
+        self.graph = graph.compile(checkpointer=checkpointer)
 
 
     def exists_action(self , state : AgentState):
@@ -75,18 +75,32 @@ class Agent:
         return {"messages" : list(results)}
 
 
-    async def call_ai(self , state : AgentState): 
-        messages = [SystemMessage(content=self.prompt)] + state['messages']
+    async def call_ai(self, state: AgentState):
+        if self.prompt is None:
+            summary = await self.summaryclass.get_summary()
+            self.prompt = self.prompt_template.format(context=summary)
+
+        messages = [SystemMessage(content=self.prompt)] + state["messages"]
         message = await self.model.ainvoke(messages)
-        return {"messages" : [message]}
+        return {"messages": [message]}
 
 
+    async def get_session_history(self, session_id: str) -> list[dict]:
+        config = {"configurable": {"thread_id": session_id}}
+        state = await self.graph.aget_state(config)
+        raw_messages = state.values.get("messages", [])
+        history = []
+        for msg in raw_messages:
+            if isinstance(msg, HumanMessage):
+                history.append({"role": "user", "content": msg.text})
+            elif isinstance(msg, AIMessage) and msg.text:
+                history.append({"role": "assistant", "content": msg.text})
+        return history
 
-async def main():
-    agent = Agent()
-    message = [HumanMessage(content="Suppose a non-EEA tech company wants to establish a private limited-liability company (privat aktiebolag) in Sweden by purchasing an 'off-the-shelf' company, and plans to hire 30 local employees while transferring a key software engineer from outside the EEA to Stockholm. Based on the document, what are the upfront capital and purchase costs, what specific board composition and residency rules apply once the company scales to 30 employees, and what special tax regime could reduce the transferred engineer's income tax?")]
-    result = await agent.graph.ainvoke({"messages" : message})
-    print(result['messages'][-1].text)
 
-if __name__ == "__main__":
-    asyncio.run(main())
+    async def ainvoke_query(self , session_id : str , context : str) -> str:
+        thread = {"configurable" : {"thread_id" : session_id}}
+        result = await self.graph.ainvoke({"messages" : [HumanMessage(content=context)]} , config=thread)
+        return result['messages'][-1].text
+
+

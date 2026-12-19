@@ -1,11 +1,9 @@
-from uuid import uuid4
-import pymysql
+import psycopg
+import asyncio
 from langchain_chroma import Chroma
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnableLambda
-
-from src.core.config.config import DATABASE, FILE_PATH, HOST, PASSWORD, PORT, USER
+from src.core.config.config import FILE_PATH
 from src.core.config.models import Models
 
 
@@ -20,36 +18,31 @@ class Summariser:
             collection_name="rag_knowledge_base",
         )
         self.LLM = Models.LLM()
-        self._init_summariser_table()
+        self.db = Models.connect_postgres
 
-    def _connect_db(self):
-        return pymysql.connect(
-            user=USER,
-            port=int(PORT),
-            password=PASSWORD,
-            host=HOST,
-            database=DATABASE,
-            cursorclass=pymysql.cursors.DictCursor,
-        )
 
-    def _init_summariser_table(self) -> None:
-        conn = self._connect_db()
+    async def _init_summariser_table(self) -> None:
         try:
-            with conn.cursor() as cursor:
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS summaries (
-                        id VARCHAR(255) PRIMARY KEY NOT NULL,
-                        summary TEXT NOT NULL,
-                        document_name VARCHAR(255) UNIQUE NOT NULL,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            async with await self.db() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS summaries (
+                            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                            summary TEXT NOT NULL,
+                            document_name VARCHAR(255) UNIQUE NOT NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                        );
+                        """
                     )
-                """)
-            conn.commit()
-        finally:
-            conn.close()
+        except psycopg.Error as e:
+            return f"PostgreSQL Database Error --->> {e}"        
 
-    def get_document(self, transaction: str) -> str:
-        result = self.vector_store.get(include=["documents", "metadatas"])
+
+    async def get_document(self, transaction: str) -> str:
+        result = await asyncio.to_thread(
+            self.vector_store.get, include=["documents", "metadatas"]
+        )
 
         if transaction == "text":
             return "\n\n".join(result.get("documents", []))
@@ -60,7 +53,8 @@ class Summariser:
 
         return ""
 
-    def post_ai(self) -> str:
+
+    async def post_ai(self) -> str:
         prompt_template = """
             You are a senior technical document analyst creating a high-precision routing index summary for an AI retrieval agent.
             An autonomous agent will read your summary to decide whether a user's query can be answered using this internal knowledge base or requires a live web search.
@@ -85,58 +79,58 @@ class Summariser:
             ("human", "Summarise the context above according to the rules."),
         ])
 
-        chain = (
-            {"context": RunnableLambda(lambda _: self.get_document("text"))}
-            | prompt
-            | self.LLM
-            | StrOutputParser()
-        )
+        context_text = await self.get_document("text")
+        chain = prompt | self.LLM | StrOutputParser()
+        return await chain.ainvoke({"context": context_text})
 
-        return chain.invoke({})
 
-    def post_summary_to_db(self) -> str:
-        summary = self.post_ai()
-        document_name = self.get_document("document_name")
-        summary_id = str(uuid4())
+    async def post_summary_to_db(self) -> str:
+        await self._init_summariser_table()
+        summary = await self.post_ai()
+        document_name = await self.get_document("document_name")
 
-        conn = self._connect_db()
+        query = """
+            INSERT INTO summaries (summary, document_name)
+            VALUES (%s, %s)
+            ON CONFLICT (document_name) DO UPDATE SET
+                summary = EXCLUDED.summary,
+                created_at = NOW()
+            RETURNING id;
+        """
+
         try:
-            with conn.cursor() as cursor:
-                query = """
-                    INSERT INTO summaries (id, summary, document_name)
-                    VALUES (%s, %s, %s)
-                    ON DUPLICATE KEY UPDATE
-                        summary = VALUES(summary),
-                        created_at = CURRENT_TIMESTAMP
-                """
-                cursor.execute(query, (summary_id, summary, document_name))
-            conn.commit()
-            return f"Summary saved successfully for: {document_name}"
+            async with await self.db() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(query, (summary, document_name))
+                    row = await cursor.fetchone()
+                    row_id = row["id"]
+            return f"Summary saved successfully for: {document_name} (ID: {row_id})"
 
-        except pymysql.Error as e:
-            return f"MySQL Database Error --->> {e}"
+        except psycopg.Error as e:
+            return f"PostgreSQL Database Error --->> {e}"
 
-        finally:
-            conn.close()
 
-    def get_summary(self) -> str:
-        conn = self._connect_db()
+    async def get_summary(self) -> str:
         try:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    "SELECT summary FROM summaries WHERE document_name = %s",
-                    (FILE_PATH,),
-                )
-                row = cursor.fetchone()
-                return row["summary"] if row else ""
+            async with await self.db() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "SELECT summary FROM summaries WHERE document_name ILIKE %s;",
+                        (FILE_PATH,),
+                    )
+                    row = await cursor.fetchone()
+                    return row["summary"] if row else ""
 
-        except pymysql.Error as e:
-            return f"MySQL Server Error --->> {e}"
+        except psycopg.Error as e:
+            return f"PostgreSQL Database Error --->> {e}"
 
-        finally:
-            conn.close()
+
+
+async def main():
+    summariser = Summariser()
+    print(await summariser.post_summary_to_db())
+
 
 
 if __name__ == "__main__":
-    summariser = Summariser()
-    print(summariser.post_summary_to_db())
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)

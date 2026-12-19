@@ -1,110 +1,113 @@
-import time
-from src.core.api.api_client import APIclient
+import asyncio
+import httpx
+from src.core.api.api_client import APIClient
+
 
 class Main:
     def __init__(self) -> None:
-        self.api = APIclient()
+        self.api = APIClient()
 
-
-    def create_session(self) -> str:
+    async def create_session(self, client: httpx.AsyncClient) -> str:
         try:
             user_id = input("Please Enter The User name : ")
             chat_title = input("Please Enter The Chat title : ")
-            result = self.api.create_session(user_id=user_id , chat_title=chat_title)
-            return result
-
+            return await self.api.create_session(
+                client=client, user_id=user_id, chat_title=chat_title
+            )
         except Exception as e:
             return f"An Error Occurred  --->>  {e}"
 
-    def list_sessions(self) -> list:
+    async def list_sessions(self, client: httpx.AsyncClient) -> list:
         try:
             user_id = input("Please Enter The User name : ")
-            result = self.api.list_sessions(user_id=user_id)
-            return result
-
+            return await self.api.list_sessions(client=client, user_id=user_id)
         except Exception as e:
             return [f"An Error Occurred  --->>  {e}"]
 
-    def update_chat_title(self) -> str:
+    async def update_chat_title(self, client: httpx.AsyncClient) -> str:
         try:
             session_id = input("Please Enter The session_id : ")
+            user_id = input("Please Enter The User name : ")
             new_chat_title = input("Please Enter The new chat title : ")
-            result = self.api.update_chat_title(session_id=session_id , new_chat_title=new_chat_title)
-            return result
-
+            return await self.api.update_chat_title(
+                client=client,
+                session_id=session_id,
+                user_id=user_id,
+                new_chat_title=new_chat_title,
+            )
         except Exception as e:
             return f"An Error Occurred  --->>  {e}"
 
-    def delete_chat(self) -> str:
+    async def delete_chat(self, client: httpx.AsyncClient) -> str:
         try:
             session_id = input("Please Enter The session_id : ")
-            result = self.api.delete_chat(session_id=session_id)
-            return result
-
+            user_id = input("Please Enter The User name : ")
+            return await self.api.delete_chat(
+                client=client, session_id=session_id, user_id=user_id
+            )
         except Exception as e:
             return f"An Error Occurred  --->>  {e}"
 
-    def get_messages(self) -> list:
+    async def get_messages(self, client: httpx.AsyncClient) -> list:
         try:
             session_id = input("Please Enter The session_id : ")
-            result = self.api.get_messages(session_id=session_id)
-            return result
-
+            return await self.api.get_messages(client=client, session_id=session_id)
         except Exception as e:
             return [f"An Error Occurred  --->>  {e}"]
 
-    def chat(self) -> str:
+    async def chat(self, client: httpx.AsyncClient) -> str:
         try:
             session_id = input("Please Enter The session_id : ")
-            query = input("Please Enter The Message  : ")
-            result = self.api.chat(session_id=session_id , query=query)
-            return result
-
+            context = input("Please Enter The Message  : ")
+            return await self.api.chat(
+                client=client, session_id=session_id, context=context
+            )
         except Exception as e:
             return f"An Error Occurred  --->>  {e}"
 
-    def main(self):
-        while True:
+    async def main(self) -> None:
+        async with httpx.AsyncClient(timeout=None) as client:
+            while True:
+                print("=" * 25)
+                print("        AI CHATBOT")
+                print("=" * 25)
+                print("1 - Create new chat")
+                print("2 - list chats")
+                print("3 - update chat title")
+                print("4 - delete chat")
+                print("5 - get chat messages")
+                print("6 - chat with AI")
+                print("7 - Exit")
 
-            print("=" * 25)
-            print("        AI CHATBOT")
-            print("=" * 25)
-            print("1 - Create new chat")
-            print("2 - list chats")
-            print("3 - update chat title")
-            print("4 - delete chat")
-            print("5 - get chat messages")
-            print("6 - chat with AI")
-            print("7 - Exit")
+                choice = input("Please Enter a transaction (1-7) : ").strip()
 
-            choice = input("Please Enter a transaction (1-7) : ").strip()
+                if choice == "1":
+                    print(await self.create_session(client))
 
-            if choice == "1":
-                print(self.create_session())
+                elif choice == "2":
+                    print(await self.list_sessions(client))
 
-            elif choice == "2":
-                print(self.list_sessions())
+                elif choice == "3":
+                    print(await self.update_chat_title(client))
 
-            elif choice == "3":
-                print(self.update_chat_title())
+                elif choice == "4":
+                    print(await self.delete_chat(client))
 
-            elif choice == "4":
-                print(self.delete_chat())
+                elif choice == "5":
+                    print(await self.get_messages(client))
 
-            elif choice == "5":
-                print(self.get_messages())
+                elif choice == "6":
+                    print(await self.chat(client))
 
-            elif choice == "6":
-                print(self.chat())
+                elif choice == "7":
+                    print("The program is closing; please wait a wee bit.")
+                    await asyncio.sleep(2)
+                    break
 
-            elif choice == "7":
-                print("The program is closing; please wait a little bit.")
-                time.sleep(3)
-                break
-
-            else:
-                print("Invalid choice ! please enter a number between 1-7")
+                else:
+                    print("Invalid choice ! please enter a number between 1-7")
 
 
-app = Main()
-app.main()
+if __name__ == "__main__":
+    app = Main()
+    asyncio.run(app.main())

@@ -1,53 +1,61 @@
+import asyncio
 import httpx
-import json
 
+class APIClient:
 
-class APIclient:
+    def __init__(self, base_url: str = "http://127.0.0.1:8000") -> None:
+        self.base_url = base_url.rstrip("/")
 
-    def __init__(self) -> None:
-        self.base_url = "http://localhost:8000"
+    async def create_session(self, client: httpx.AsyncClient, user_id: str, chat_title: str = "new chat") -> str:
+        res = await client.post(
+            f"{self.base_url}/create/session",
+            json={"user_id": user_id, "chat_title": chat_title},
+        )
+        res.raise_for_status()
+        return res.json()["session_id"]
 
-    def create_session(self , user_id : str , chat_title : str = "new chat") -> str:
-        payload = {"user_id" : user_id , "chat_title" : chat_title}
-        response = httpx.post(url=f"{self.base_url}/create/session" , json=payload)
-        return response.json()
+    async def list_sessions(self, client: httpx.AsyncClient, user_id: str) -> list[dict]:
+        res = await client.get(
+            f"{self.base_url}/list/sessions",
+            params={"user_id": user_id},
+        )
+        res.raise_for_status()
+        return res.json()
 
-    def list_sessions(self , user_id : str) -> list:
-        payload = {"user_id" : user_id}
-        response = httpx.get(url=f"{self.base_url}/list/sessions" , params=payload)
-        return response.json()
+    async def update_chat_title(self, client: httpx.AsyncClient, session_id: str, user_id: str, new_chat_title: str) -> str:
+        res = await client.patch(
+            f"{self.base_url}/update/chat_title",
+            json={
+                "session_id": session_id,
+                "user_id": user_id,
+                "new_chat_title": new_chat_title,
+            },
+        )
+        res.raise_for_status()
+        return res.json()["message"]
 
-    def update_chat_title(self , session_id : str , new_chat_title : str) -> str:
-        payload = {"session_id" : session_id , "new_chat_title" : new_chat_title}
-        response = httpx.patch(url=f"{self.base_url}/update/chat_title" , json=payload)
-        return response.json()
+    async def delete_chat(self, client: httpx.AsyncClient, session_id: str, user_id: str) -> str:
+        res = await client.request(
+            "DELETE",
+            f"{self.base_url}/delete/chat",
+            json={"session_id": session_id, "user_id": user_id},
+        )
+        res.raise_for_status()
+        return res.json()["message"]
 
-    def delete_chat(self , session_id : str) -> str:
-        payload = {"session_id" : session_id}
-        response = httpx.delete(url=f"{self.base_url}/delete/chat" , params=payload)
-        return response.json()
+    async def get_messages(self, client: httpx.AsyncClient, session_id: str) -> list[dict]:
+        res = await client.get(
+            f"{self.base_url}/messages",
+            params={"session_id": session_id},
+        )
+        res.raise_for_status()
+        return res.json()
 
-    def get_messages(self , session_id : str) -> list:
-        payload = {"session_id" : session_id}
-        response = httpx.get(url=f"{self.base_url}/messages" , params=payload)
-        return response.json()
+    async def chat(self, client: httpx.AsyncClient, session_id: str, context: str) -> str:
+        res = await client.post(
+            f"{self.base_url}/chat",
+            json={"session_id": session_id, "context": context},
+        )
+        res.raise_for_status()
+        return res.json()["response"]
 
-    def chat(self , session_id : str , query : str) -> str:
-        payload = {"session_id" : session_id , "query" : query}
-        response = httpx.post(url=f"{self.base_url}/chat" , json=payload , timeout=None)
-        return response.json()
-
-
-
-
-if __name__ == "__main__":
-    api = APIclient()
-    # for test the functions , for example : 
-    result = api.create_session(user_id="X USer" , chat_title="X Chat")
-    result = api.list_sessions(user_id="X user")
-    result = api.update_chat_title(session_id="606b42d0-1f0f-46e2-8fcd-cc80f32a66ea" , new_chat_title="Y Chat")
-    result = api.delete_chat(session_id="606b42d0-1f0f-46e2-8fcd-cc80f32a66ea")
-    result = api.get_messages(session_id="606b42d0-1f0f-46e2-8fcd-cc80f32a66ea")
-    # example question to LLM
-    result = api.chat(session_id="606b42d0-1f0f-46e2-8fcd-cc80f32a66ea" , query="example question")
-    print(result)

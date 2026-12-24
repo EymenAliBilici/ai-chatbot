@@ -55,15 +55,19 @@ class Main:
         except Exception as e:
             return [f"An Error Occurred  --->>  {e}"]
 
-    async def chat(self, client: httpx.AsyncClient) -> str:
+    async def chat(self , client: httpx.AsyncClient) -> None:
         try:
             session_id = input("Please Enter The session_id : ")
             context = input("Please Enter The Message  : ")
-            return await self.api.chat(
+
+            async for chunk in self.api.chat(
                 client=client, session_id=session_id, context=context
-            )
+            ):
+                print(chunk, end="", flush=True)
+
+            print("\n")
         except Exception as e:
-            return f"An Error Occurred  --->>  {e}"
+            print(f"\nAn Error Occurred  --->>  {e}")
 
     async def main(self) -> None:
         async with httpx.AsyncClient(timeout=None) as client:
@@ -97,7 +101,7 @@ class Main:
                     print(await self.get_messages(client))
 
                 elif choice == "6":
-                    print(await self.chat(client))
+                    await self.chat(client)
 
                 elif choice == "7":
                     print("The program is closing; please wait a wee bit.")

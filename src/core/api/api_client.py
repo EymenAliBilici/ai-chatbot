@@ -1,5 +1,6 @@
 import asyncio
 import httpx
+from typing import AsyncGenerator
 
 class APIClient:
 
@@ -51,11 +52,15 @@ class APIClient:
         res.raise_for_status()
         return res.json()
 
-    async def chat(self, client: httpx.AsyncClient, session_id: str, context: str) -> str:
-        res = await client.post(
+    async def chat(self , client: httpx.AsyncClient , session_id: str , context: str) -> AsyncGenerator[str , None]:
+        async with client.stream(
+            "POST",
             f"{self.base_url}/chat",
-            json={"session_id": session_id, "context": context},
-        )
-        res.raise_for_status()
-        return res.json()["response"]
+            json={"session_id" : session_id , "context" : context},
+            timeout=None,
+        ) as response:
+            response.raise_for_status()
+            async for chunk in response.aiter_text():
+                if chunk:
+                    yield chunk
 

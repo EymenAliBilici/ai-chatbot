@@ -1,6 +1,7 @@
 import asyncio
 import operator
 from typing import Annotated, TypedDict
+from typing import AsyncGenerator
 
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage , AIMessage
 from langgraph.graph import END, StateGraph 
@@ -75,7 +76,7 @@ class Agent:
         return {"messages" : list(results)}
 
 
-    async def call_ai(self, state: AgentState):
+    async def call_ai(self , state: AgentState):
         if self.prompt is None:
             summary = await self.summaryclass.get_summary()
             self.prompt = self.prompt_template.format(context=summary)
@@ -85,7 +86,7 @@ class Agent:
         return {"messages": [message]}
 
 
-    async def get_session_history(self, session_id: str) -> list[dict]:
+    async def get_session_history(self , session_id: str) -> list[dict]:
         config = {"configurable": {"thread_id": session_id}}
         state = await self.graph.aget_state(config)
         raw_messages = state.values.get("messages", [])
@@ -98,9 +99,19 @@ class Agent:
         return history
 
 
-    async def ainvoke_query(self , session_id : str , context : str) -> str:
-        thread = {"configurable" : {"thread_id" : session_id}}
-        result = await self.graph.ainvoke({"messages" : [HumanMessage(content=context)]} , config=thread)
-        return result['messages'][-1].text
-
-
+    async def ainvoke_query(self , session_id : str , context : str) -> AsyncGenerator[str, None]:
+        config = {"configurable": {"thread_id": session_id}}
+        try:
+            async for event in self.graph.astream_events({"messages" : [HumanMessage(content=context)]} , config=config , version="v2"):
+                if event["event"] == "on_chat_model_stream":
+                    content = event["data"]["chunk"].content
+                    if isinstance(content, str) and content:
+                        yield content
+                    elif isinstance(content, list):
+                        for block in content:
+                            if isinstance(block, dict) and block.get("text"):
+                                yield block["text"]
+                            elif isinstance(block, str) and block:
+                                yield block
+        except Exception as e:
+            yield f"\n[Stream Error]: {str(e)}"

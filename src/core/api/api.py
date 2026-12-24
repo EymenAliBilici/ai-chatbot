@@ -3,6 +3,7 @@ import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
@@ -156,11 +157,11 @@ async def messages(session_id : str , req : Request):
 @app.post("/chat")   
 async def chat(request : ChatRequest , req : Request):
     try:
-        response = await req.app.state.agent.ainvoke_query(
+        response = req.app.state.agent.ainvoke_query(
             session_id = request.session_id,
             context = request.context,
         )
-        return {"response" : response}
+        return StreamingResponse(response , media_type="text/plain")
     except HTTPException:
         raise
     except Exception as e:
